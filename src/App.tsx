@@ -5,7 +5,7 @@
 //   - ใส่ <EquipmentList items={items} />
 //   - แสดงบรรทัดสรุป "มีอุปกรณ์ 4 รายการ · ว่าง 2" นับที่ว่างด้วย listAvailable(items)
 //
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AddForm } from "./components/AddForm";
 import { EquipmentList } from "./components/EquipmentList";
 import { loadItems, saveItems } from "./data/store";
@@ -13,6 +13,7 @@ import {
   addItem,
   borrowItem,
   listAvailable,
+  MAX_BORROW,
   removeItem,
   returnItem,
 } from "./domain/borrowRules";
@@ -43,15 +44,35 @@ export default function App() {
   const [items, setItems] = useState<Equipment[]>(loadItems);
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(true);
+  const [query, setQuery] = useState("");
   const availableCount = listAvailable(items).length;
+  const borrowedByUserCount = items.filter((item) => item.borrowedBy === USER_ID).length;
+  const filteredItems = items.filter((item) =>
+    item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+  );
 
   useDocumentTitle(`ว่าง ${availableCount} ชิ้น`);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open]);
+
+  function updateItems(next: Equipment[]) {
+    saveItems(next);
+    setItems(next);
+  }
 
   function handleBorrow(id: number) {
     try {
       const next = borrowItem(items, id, USER_ID);
-      setItems(next);
-      saveItems(next);
+      updateItems(next);
       setMessage("");
     } catch (error) {
       if (!(error instanceof Error)) throw error;
@@ -62,8 +83,7 @@ export default function App() {
   function handleReturn(id: number) {
     try {
       const next = returnItem(items, id);
-      setItems(next);
-      saveItems(next);
+      updateItems(next);
       setMessage("");
     } catch (error) {
       if (!(error instanceof Error)) throw error;
@@ -72,17 +92,20 @@ export default function App() {
   }
 
   function handleRemove(id: number) {
-    const next = removeItem(items, id);
-    setItems(next);
-    saveItems(next);
-    setMessage("");
+    try {
+      const next = removeItem(items, id);
+      updateItems(next);
+      setMessage("");
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      setMessage(error.message);
+    }
   }
 
   function handleAdd(name: string): boolean {
     try {
       const next = addItem(items, name);
-      setItems(next);
-      saveItems(next);
+      updateItems(next);
       setMessage("");
       return true;
     } catch (error) {
@@ -99,9 +122,18 @@ export default function App() {
         {open ? "ซ่อนฟอร์ม" : "เปิดฟอร์ม"}
       </button>
       {open && <AddForm onAdd={handleAdd} />}
+      <p>
+        {USER_ID}ยืมอยู่ {borrowedByUserCount}/{MAX_BORROW} ชิ้น
+      </p>
       {message && <p role="alert">{message}</p>}
+      <input
+        type="search"
+        aria-label="ค้นหาอุปกรณ์"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
       <EquipmentList
-        items={items}
+        items={filteredItems}
         onBorrow={handleBorrow}
         onReturn={handleReturn}
         onRemove={handleRemove}
